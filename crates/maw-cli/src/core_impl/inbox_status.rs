@@ -34,8 +34,13 @@ fn inbox_run_status(argv: &[String], env: &InboxEnv, now_ms: u64) -> Result<Stri
         let statuses = vec![status];
         return inbox_render_status_list(&statuses, json);
     }
-    let oracle = oracle.unwrap_or_else(|| env.oracle.clone());
-    let status = inbox_build_status(&oracle, &env.inbox_dir, env, now_ms)?;
+    if oracle
+        .as_ref()
+        .is_some_and(|oracle| oracle != &env.oracle)
+    {
+        return Err("inbox: native status currently supports local inbox only".to_owned());
+    }
+    let status = inbox_build_status(&env.oracle, &env.inbox_dir, env, now_ms)?;
     inbox_render_status(&status, json)
 }
 

@@ -368,6 +368,32 @@ mod inbox_tests {
     }
 
     #[test]
+    fn inbox_status_refuses_to_relabel_the_local_inbox_as_another_oracle() {
+        let env = inbox_temp_env("status-target-mismatch");
+        inbox_write_fixture(
+            &env,
+            "2026-06-25_00-00_alice_ci.md",
+            "alice",
+            false,
+            "hello",
+        );
+        let mut sender = InboxFakeSender::default();
+
+        let error = inbox_run_test(
+            &inbox_strings(&["status", "hermes", "--json"]),
+            &env,
+            &mut sender,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error,
+            "inbox: native status currently supports local inbox only"
+        );
+        assert!(!env.state_dir.join("inbox-cursor.json").exists());
+    }
+
+    #[test]
     fn inbox_status_treats_missing_read_state_as_unread() {
         let env = inbox_temp_env("status-mixed-read-state");
         inbox_write_fixture(
