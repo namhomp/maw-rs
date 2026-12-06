@@ -278,6 +278,66 @@ mod inbox_tests {
     }
 
     #[test]
+    fn inbox_drain_uses_cwd_oracle_instead_of_global_config_identity() {
+        let base = inbox_temp_env("drain-cwd-identity");
+        let root = base.inbox_dir.parent().unwrap().parent().unwrap();
+        let config = serde_json::json!({"oracle": "epictetus", "node": "mac-mini"});
+        let repo = root.join("hermes-oracle");
+        std::fs::create_dir_all(repo.join("ψ/inbox")).unwrap();
+        let env = inbox_env_from_config(
+            &root.join("config"),
+            &root.join("state"),
+            &config,
+            &repo,
+        );
+        inbox_write_fixture(
+            &env,
+            "2026-06-24_00-00_alice_ci.md",
+            "alice",
+            false,
+            "[alice] CI green confirmed",
+        );
+        let mut sender = InboxFakeSender::default();
+
+        let out = inbox_run_test(
+            &inbox_strings(&["drain", "--safe", "--dry-run", "--older-than-hours", "0"]),
+            &env,
+            &mut sender,
+        )
+        .unwrap();
+
+        assert_eq!(env.oracle, "hermes");
+        assert!(out.contains("hermes: would archive 1/1 scanned inbox message"));
+        assert!(env.inbox_dir.join("2026-06-24_00-00_alice_ci.md").exists());
+    }
+
+    #[test]
+    fn inbox_drain_refuses_to_relabel_the_local_inbox_as_another_oracle() {
+        let env = inbox_temp_env("drain-target-mismatch");
+        inbox_write_fixture(
+            &env,
+            "2026-06-24_00-00_alice_ci.md",
+            "alice",
+            false,
+            "[alice] CI green confirmed",
+        );
+        let mut sender = InboxFakeSender::default();
+
+        let error = inbox_run_test(
+            &inbox_strings(&["drain", "hermes", "--safe", "--dry-run"]),
+            &env,
+            &mut sender,
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            error,
+            "inbox: native drain currently supports local inbox only"
+        );
+        assert!(env.inbox_dir.join("2026-06-24_00-00_alice_ci.md").exists());
+    }
+
+    #[test]
     fn inbox_cwd_identity_overrides_global_oracle_and_isolates_status_cursors() {
         let base = inbox_temp_env("cwd-identity");
         let root = base.inbox_dir.parent().unwrap().parent().unwrap();
